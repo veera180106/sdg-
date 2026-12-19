@@ -1,0 +1,2754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sonic Shield Specs | SONIC AI Voice Navigation & Obstacle Dashboard</title>
+
+<!-- LEAFLET CSS FOR INTERACTIVE GPS NAVIGATION MAP -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    --bg-primary: #060e1a;
+    --bg-secondary: #0a1727;
+    --card-bg: #0e2036;
+    --card-border: #1a3c61;
+    --text-primary: #eaf6ff;
+    --text-muted: #8faac2;
+    --accent-cyan: #35d9ff;
+    --accent-purple: #9d4edd;
+    --accent-gold: #ffe066;
+    --safe: #42e6a4;
+    --caution: #ffd166;
+    --warning: #ff9f43;
+    --danger: #ff5c70;
+    --sonic-glow: 0 0 25px rgba(53, 217, 255, 0.45);
+}
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Tamil", "Noto Sans Devanagari", "Noto Sans Malayalam", "Noto Sans Telugu", Arial, sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    line-height: 1.5;
+}
+
+header {
+    padding: 16px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #14304d;
+    background: var(--bg-secondary);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+.logo-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.logo {
+    color: var(--accent-cyan);
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.header-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--safe);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--safe);
+    box-shadow: 0 0 8px var(--safe);
+    animation: pulse-dot 2s infinite;
+}
+
+@keyframes pulse-dot {
+    0% { transform: scale(0.9); opacity: 0.7; }
+    50% { transform: scale(1.2); opacity: 1; }
+    100% { transform: scale(0.9); opacity: 0.7; }
+}
+
+.container {
+    padding: 22px 5%;
+    max-width: 1480px;
+    margin: auto;
+}
+
+/* ========================================================
+   SONIC AI ASSISTANT (SIRI / GOOGLE ASSISTANT STYLE)
+   ======================================================== */
+.sonic-assistant-card {
+    background: radial-gradient(circle at 15% 50%, #162a4a 0%, #0c182b 100%);
+    border: 1px solid #285685;
+    border-radius: 16px;
+    padding: 22px;
+    margin-bottom: 22px;
+    box-shadow: 0 8px 30px rgba(4, 17, 31, 0.85);
+    position: relative;
+    overflow: hidden;
+}
+
+.sonic-assistant-card::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -10%;
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(157, 78, 221, 0.15) 0%, rgba(53, 217, 255, 0) 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.sonic-main-flex {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+}
+
+/* GLOWING SONIC AI ORB */
+.sonic-orb-container {
+    position: relative;
+    width: 86px;
+    height: 86px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.sonic-orb {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #5be2ff, #2075d6 45%, #7b2cbf 85%);
+    box-shadow: 0 0 25px rgba(53, 217, 255, 0.6), 0 0 45px rgba(123, 44, 191, 0.4);
+    animation: orb-breathe 4s ease-in-out infinite alternate;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 26px;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.sonic-orb:hover {
+    transform: scale(1.06);
+    box-shadow: 0 0 35px rgba(53, 217, 255, 0.9), 0 0 60px rgba(157, 78, 221, 0.6);
+}
+
+.sonic-orb.listening {
+    animation: orb-listening 1.2s ease-in-out infinite alternate;
+    background: radial-gradient(circle at 35% 35%, #ff5c70, #c71f37 45%, #7b2cbf 85%);
+    box-shadow: 0 0 35px rgba(255, 92, 112, 0.8), 0 0 65px rgba(255, 92, 112, 0.4);
+}
+
+.sonic-orb.speaking {
+    animation: orb-speaking 0.8s ease-in-out infinite alternate;
+    background: radial-gradient(circle at 35% 35%, #42e6a4, #0ca678 45%, #1971c2 85%);
+    box-shadow: 0 0 35px rgba(66, 230, 164, 0.8), 0 0 65px rgba(53, 217, 255, 0.5);
+}
+
+.sonic-orb-ring {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 2px dashed rgba(53, 217, 255, 0.4);
+    animation: spin 10s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes orb-breathe {
+    0% { transform: scale(0.96); filter: brightness(0.95); }
+    100% { transform: scale(1.04); filter: brightness(1.15); }
+}
+
+@keyframes orb-listening {
+    0% { transform: scale(0.94); box-shadow: 0 0 20px rgba(255, 92, 112, 0.6); }
+    100% { transform: scale(1.12); box-shadow: 0 0 45px rgba(255, 92, 112, 1); }
+}
+
+@keyframes orb-speaking {
+    0% { transform: scale(0.95); }
+    50% { transform: scale(1.08) rotate(5deg); }
+    100% { transform: scale(0.98) rotate(-5deg); }
+}
+
+.sonic-details {
+    flex: 1;
+    min-width: 280px;
+}
+
+.sonic-badge-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+}
+
+.sonic-name {
+    font-size: 19px;
+    font-weight: 800;
+    color: #5be2ff;
+    letter-spacing: 0.8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ai-pill {
+    background: #1e3a5f;
+    color: var(--accent-gold);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 12px;
+    border: 1px solid #33679c;
+}
+
+.female-pill {
+    background: #5c1840;
+    color: #ff85be;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 12px;
+    border: 1px solid #8e2b67;
+}
+
+.listening-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #ff5c70;
+    font-weight: 700;
+}
+
+.sonic-transcript-box {
+    background: #081524;
+    border: 1px solid #1c3d5f;
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin: 8px 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.5);
+}
+
+.mic-active-wave {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 24px;
+}
+
+.mic-bar {
+    width: 3px;
+    height: 6px;
+    background: var(--accent-cyan);
+    border-radius: 2px;
+    transition: height 0.1s;
+}
+
+.mic-active-wave.live .mic-bar {
+    animation: mic-wave 0.6s infinite alternate;
+}
+.mic-active-wave.live .mic-bar:nth-child(1) { animation-delay: 0.1s; }
+.mic-active-wave.live .mic-bar:nth-child(2) { animation-delay: 0.3s; }
+.mic-active-wave.live .mic-bar:nth-child(3) { animation-delay: 0.2s; }
+.mic-active-wave.live .mic-bar:nth-child(4) { animation-delay: 0.4s; }
+
+@keyframes mic-wave {
+    0% { height: 4px; background: var(--accent-cyan); }
+    100% { height: 22px; background: #ff5c70; }
+}
+
+.transcript-text {
+    flex: 1;
+    font-size: 15px;
+    color: #eaf6ff;
+    font-weight: 500;
+}
+
+.transcript-placeholder {
+    color: #6484a3;
+    font-style: italic;
+    font-size: 14px;
+}
+
+.sonic-reply-text {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sonic-reply-text.action-safe { color: var(--safe); }
+.sonic-reply-text.action-danger { color: var(--danger); }
+.sonic-reply-text.action-warning { color: var(--warning); }
+
+/* CONTROLS ROW */
+.sonic-actions-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+}
+
+.mic-btn {
+    background: linear-gradient(135deg, #097ba8 0%, #0c5789 100%);
+    color: white;
+    border: 1px solid #2094c9;
+    padding: 10px 18px;
+    border-radius: 30px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 4px 15px rgba(9, 123, 168, 0.4);
+    transition: all 0.2s;
+}
+
+.mic-btn:hover {
+    background: linear-gradient(135deg, #129dd4 0%, #106ca8 100%);
+    transform: translateY(-1px);
+}
+
+.mic-btn.active-listening {
+    background: linear-gradient(135deg, #d91b42 0%, #9e1431 100%);
+    border-color: #ff5c70;
+    box-shadow: 0 0 20px rgba(217, 27, 66, 0.7);
+    animation: mic-pulse 1.4s infinite;
+}
+
+@keyframes mic-pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.04); }
+    100% { transform: scale(1); }
+}
+
+.dest-input-wrap {
+    display: flex;
+    align-items: center;
+    background: #091c30;
+    border: 1px solid #1f4972;
+    border-radius: 25px;
+    padding: 4px 12px;
+    flex: 1;
+    min-width: 240px;
+}
+
+.dest-input {
+    background: transparent;
+    border: none;
+    color: #eaf6ff;
+    padding: 8px 6px;
+    font-size: 13.5px;
+    width: 100%;
+    outline: none;
+}
+
+.dest-input::placeholder {
+    color: #6182a0;
+}
+
+.navigate-btn {
+    background: #258a5e;
+    color: #fff;
+    border: none;
+    padding: 7px 15px;
+    border-radius: 20px;
+    font-weight: 700;
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s;
+}
+
+.navigate-btn:hover {
+    background: #2db37b;
+}
+
+/* QUICK VOICE PRESET CHIPS */
+.quick-chips-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.chip-label {
+    font-size: 11px;
+    color: #7b99b5;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 600;
+}
+
+.voice-chip {
+    background: #0e243c;
+    border: 1px solid #1e4b77;
+    color: #c9e2f7;
+    font-size: 12px;
+    padding: 5px 11px;
+    border-radius: 15px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.voice-chip:hover {
+    background: #173d63;
+    color: #fff;
+    border-color: var(--accent-cyan);
+    transform: translateY(-1px);
+}
+
+/* ========================================================
+   ACTIVE NAVIGATION BANNER & TARGET REACHED MODAL
+   ======================================================== */
+.active-navigation-card {
+    background: linear-gradient(135deg, #0d2642 0%, #091c30 100%);
+    border: 1px solid #235d94;
+    border-radius: 14px;
+    padding: 16px 20px;
+    margin-bottom: 22px;
+    display: none;
+    box-shadow: 0 4px 20px rgba(4, 18, 33, 0.7);
+}
+
+.active-navigation-card.visible {
+    display: block;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.nav-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.nav-target-name {
+    font-size: 18px;
+    font-weight: 800;
+    color: #5be2ff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.nav-stat-badges {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.nav-stat-badge {
+    background: #071524;
+    border: 1px solid #1d436a;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: #d0e4f5;
+    font-weight: 600;
+}
+
+.nav-stat-badge strong {
+    color: var(--accent-cyan);
+}
+
+.progress-track {
+    width: 100%;
+    height: 9px;
+    background: #081726;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid #163657;
+    margin: 10px 0 14px 0;
+}
+
+.progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #35d9ff, #42e6a4);
+    border-radius: 5px;
+    transition: width 0.4s ease;
+    box-shadow: 0 0 10px rgba(66, 230, 164, 0.5);
+}
+
+.nav-footer-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.step-instruction {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.gmaps-link-btn {
+    background: #1a4570;
+    color: #fff;
+    border: 1px solid #2f6ea6;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.2s;
+}
+
+.gmaps-link-btn:hover {
+    background: #25619c;
+}
+
+.stop-nav-btn {
+    background: #78202d;
+    color: #ffd6dc;
+    border: 1px solid #9c2a3b;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.stop-nav-btn:hover {
+    background: #992839;
+    color: #fff;
+}
+
+/* CELEBRATION TARGET REACHED BANNER */
+.target-reached-banner {
+    display: none;
+    background: linear-gradient(135deg, #0b3d2b 0%, #0d281e 100%);
+    border: 2px solid var(--safe);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 22px;
+    text-align: center;
+    box-shadow: 0 0 35px rgba(66, 230, 164, 0.4);
+    animation: bounceIn 0.6s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+
+.target-reached-banner.visible {
+    display: block;
+}
+
+@keyframes bounceIn {
+    0% { opacity: 0; transform: scale(0.85); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+.target-reached-title {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--safe);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.target-reached-sub {
+    font-size: 15px;
+    color: #d1f7e8;
+    margin-bottom: 14px;
+}
+
+/* ========================================================
+   MAP + RADAR + DISTANCE MENU
+   ======================================================== */
+.map-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: 0 4px 20px rgba(4, 18, 33, 0.7);
+}
+
+.map-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.map-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #8bdfff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.map-controls-group {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#mapContainer {
+    width: 100%;
+    height: 380px;
+    border-radius: 10px;
+    border: 1px solid #1a3d63;
+    z-index: 10;
+    background: #09182a;
+}
+
+/* SIDE-BY-SIDE: RADAR (LEFT) & DISTANCE MENU (RIGHT) */
+.simulation-split-wrapper {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 20px;
+    align-items: stretch;
+}
+
+.card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 13px;
+    padding: 20px;
+    box-shadow: 0 0 15px #071d30;
+    position: relative;
+    transition: border-color 0.3s;
+}
+
+.card:hover {
+    border-color: #2b557b;
+}
+
+.card h3 {
+    margin-top: 0;
+    color: #8bdfff;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* RADAR SIMULATION HUD */
+.simulation-card {
+    background: #091727;
+    border: 1px solid #1c3c5e;
+    overflow: hidden;
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.simulation-area {
+    position: relative;
+    flex: 1;
+    min-height: 380px;
+    background: radial-gradient(circle at 50% 70%, #0d2946 0%, #071322 75%);
+    border-radius: 12px;
+    margin: 14px 0;
+    overflow: hidden;
+    border: 1px solid #193856;
+    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.7);
+}
+
+.radar-ring {
+    position: absolute;
+    left: 50%;
+    top: 70%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 1px dashed rgba(53, 217, 255, 0.22);
+    pointer-events: none;
+}
+.radar-ring.r1 { width: 140px; height: 140px; border-color: rgba(255, 92, 112, 0.35); }
+.radar-ring.r2 { width: 280px; height: 280px; border-color: rgba(255, 159, 67, 0.3); }
+.radar-ring.r3 { width: 420px; height: 420px; border-color: rgba(255, 209, 102, 0.25); }
+.radar-ring.r4 { width: 560px; height: 560px; border-color: rgba(66, 230, 164, 0.2); }
+
+.ring-label {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: rgba(145, 169, 189, 0.6);
+    font-family: monospace;
+}
+.radar-ring.r1 .ring-label { top: -8px; color: var(--danger); }
+.radar-ring.r2 .ring-label { top: -8px; color: var(--warning); }
+.radar-ring.r3 .ring-label { top: -8px; color: var(--caution); }
+.radar-ring.r4 .ring-label { top: -8px; color: var(--safe); }
+
+.radar-wave {
+    position: absolute;
+    left: 50%;
+    top: 70%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 1px solid rgba(53, 217, 255, 0.4);
+    pointer-events: none;
+}
+
+.wave-one {
+    animation: radar-wave-pulse 3s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.wave-two {
+    animation: radar-wave-pulse 3s cubic-bezier(0.2, 0.8, 0.2, 1) infinite 1.5s;
+}
+
+@keyframes radar-wave-pulse {
+    0% { width: 20px; height: 20px; opacity: 0.9; }
+    100% { width: 480px; height: 480px; opacity: 0; }
+}
+
+.radar-sweep {
+    position: absolute;
+    left: 50%;
+    top: 70%;
+    width: 280px;
+    height: 280px;
+    transform-origin: 0 0;
+    background: conic-gradient(from 0deg, rgba(53, 217, 255, 0.35) 0deg, rgba(53, 217, 255, 0) 60deg);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: sweep 4s linear infinite;
+}
+
+@keyframes sweep {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.direction-label {
+    position: absolute;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: #4b789e;
+    padding: 3px 8px;
+    background: rgba(7, 20, 34, 0.7);
+    border-radius: 4px;
+    border: 1px solid #1c3d5c;
+    z-index: 10;
+}
+
+.front-label { top: 15px; left: 50%; transform: translateX(-50%); }
+.left-label { top: 70%; left: 18px; transform: translateY(-50%); }
+.right-label { top: 70%; right: 18px; transform: translateY(-50%); }
+
+.person {
+    position: absolute;
+    left: 50%;
+    top: 70%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 20;
+    pointer-events: none;
+}
+
+.glasses {
+    font-size: 16px;
+    color: var(--accent-cyan);
+    font-weight: 900;
+    letter-spacing: 1px;
+    text-shadow: 0 0 10px rgba(53, 217, 255, 0.8);
+    margin-bottom: -4px;
+}
+
+.human {
+    font-size: 42px;
+    filter: drop-shadow(0 0 12px rgba(53, 217, 255, 0.4));
+    line-height: 1;
+}
+
+.person-label {
+    font-size: 10px;
+    font-weight: bold;
+    color: #35d9ff;
+    letter-spacing: 0.8px;
+    background: rgba(7, 25, 43, 0.85);
+    padding: 3px 8px;
+    border-radius: 10px;
+    border: 1px solid #23527b;
+    margin-top: 4px;
+    white-space: nowrap;
+}
+
+.obstacle {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.2s, left 0.2s;
+    z-index: 15;
+    cursor: default;
+}
+
+.obstacle-icon {
+    font-size: 32px;
+    filter: drop-shadow(0 0 8px rgba(0,0,0,0.8));
+    animation: float 2s ease-in-out infinite alternate;
+}
+
+@keyframes float {
+    from { transform: translateY(0); }
+    to { transform: translateY(-4px); }
+}
+
+.obstacle-badge {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 12px;
+    white-space: nowrap;
+    margin-top: -2px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+}
+
+.visual-alert {
+    padding: 11px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+    text-align: center;
+    margin: 8px 0 4px 0;
+    font-size: 13.5px;
+    letter-spacing: 0.5px;
+    background: #0d283c;
+    border: 1px solid #1a4d70;
+    color: var(--accent-cyan);
+}
+
+.simulation-note {
+    text-align: center;
+    color: #6d88a0;
+    font-size: 11.5px;
+    margin: 4px 0 0 0;
+}
+
+/* ========================================================
+   DISTANCE ADJUSTING MENU (RIGHT SIDE PANEL)
+   ======================================================== */
+.distance-adjusting-card {
+    background: #0d1e33;
+    border: 1px solid #1f476f;
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.sensor-control-row {
+    background: #112740;
+    border: 1px solid #1c3e63;
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s;
+}
+
+.sensor-control-row:hover {
+    border-color: #2b5d91;
+}
+
+.sensor-control-row:last-child {
+    margin-bottom: 0;
+}
+
+.sensor-row-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.sensor-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #8bdfff;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sensor-reading {
+    font-size: 20px;
+    font-weight: 800;
+    font-family: 'Courier New', Courier, monospace;
+}
+
+.sensor-unit {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: normal;
+}
+
+.status {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.8px;
+}
+
+.safe {
+    color: var(--safe);
+    background: #123c35;
+    border: 1px solid #1f6b5b;
+}
+
+.caution {
+    color: var(--caution);
+    background: #493c19;
+    border: 1px solid #756024;
+}
+
+.warning {
+    color: var(--warning);
+    background: #4b2d1b;
+    border: 1px solid #784728;
+}
+
+.danger {
+    color: var(--danger);
+    background: #4b1c2a;
+    border: 1px solid #822e43;
+    animation: flash-border 1s infinite alternate;
+}
+
+@keyframes flash-border {
+    from { border-color: #822e43; }
+    to { border-color: var(--danger); box-shadow: 0 0 12px rgba(255, 92, 112, 0.4); }
+}
+
+.slider-and-stepper {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.step-btn {
+    background: #1b3856;
+    color: #fff;
+    border: 1px solid #285480;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    margin: 0;
+    transition: background 0.15s;
+}
+
+.step-btn:hover {
+    background: #23517e;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent-cyan);
+    height: 6px;
+    background: #18334b;
+    border-radius: 4px;
+    outline: none;
+    cursor: pointer;
+    margin: 0;
+}
+
+.slider-scale-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #6d8ba8;
+    margin-top: 4px;
+}
+
+/* ========================================================
+   OVERVIEW & DIAGNOSTICS
+   ======================================================== */
+.overview {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 20px;
+}
+
+.big-status {
+    font-size: 26px;
+    font-weight: bold;
+    margin: 10px 0;
+    letter-spacing: 0.5px;
+}
+
+.metric {
+    display: flex;
+    justify-content: space-between;
+    margin: 13px 0;
+    color: #b7c9d8;
+    font-size: 14px;
+}
+
+.metric strong {
+    color: #35d9ff;
+}
+
+.log {
+    max-height: 200px;
+    overflow-y: auto;
+    background: #091728;
+    border-radius: 8px;
+    padding: 10px;
+    border: 1px solid #1a3959;
+}
+
+.log-item {
+    border-bottom: 1px solid #1a3550;
+    padding: 8px 0;
+    font-size: 12.5px;
+    color: #b7c9d8;
+    display: flex;
+    gap: 8px;
+}
+
+.log-item:last-child {
+    border-bottom: none;
+}
+
+.log-time {
+    color: #62819c;
+    font-family: monospace;
+    flex-shrink: 0;
+}
+
+button {
+    background: #087fa5;
+    color: white;
+    border: none;
+    padding: 9px 15px;
+    border-radius: 7px;
+    cursor: pointer;
+    margin: 4px 4px 4px 0;
+    font-weight: 600;
+    font-size: 13px;
+    transition: background 0.2s, transform 0.1s;
+}
+
+button:hover {
+    background: #10a6cf;
+}
+
+button:active {
+    transform: scale(0.98);
+}
+
+button.secondary-btn {
+    background: #163654;
+    color: #b7c9d8;
+    border: 1px solid #2a4c6f;
+}
+
+button.secondary-btn:hover {
+    background: #214d76;
+    color: #fff;
+}
+
+button.danger-btn {
+    background: #872839;
+    color: #ffcad1;
+}
+
+button.danger-btn:hover {
+    background: #a93247;
+    color: #fff;
+}
+
+/* SETTINGS & LANGUAGE DROPDOWN */
+.va-settings-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #153252;
+}
+
+.lang-select-box {
+    background: #092138;
+    color: var(--accent-gold);
+    font-weight: bold;
+    border: 1px solid #3c78a8;
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 12.5px;
+    outline: none;
+    cursor: pointer;
+}
+
+.vol-container {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #091f33;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid #1a3d5e;
+}
+
+.vol-container span {
+    font-size: 11px;
+    color: #91a9bd;
+}
+
+.vol-slider {
+    width: 65px !important;
+    height: 4px !important;
+    margin: 0 !important;
+    accent-color: #35d9ff;
+}
+
+footer {
+    text-align: center;
+    color: #7891a7;
+    padding: 25px 20px;
+    font-size: 12px;
+    border-top: 1px solid #18334b;
+    margin-top: 40px;
+    background: var(--bg-secondary);
+}
+
+@media(max-width: 950px) {
+    .simulation-split-wrapper {
+        grid-template-columns: 1fr;
+    }
+    .overview {
+        grid-template-columns: 1fr;
+    }
+    header {
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo-group">
+        <div class="logo">◈ SONIC SHIELD SPECS</div>
+    </div>
+    <div class="header-status">
+        <div class="status-dot"></div>
+        <span>SONIC AI ASSISTANT ONLINE</span>
+    </div>
+</header>
+
+<div class="container">
+
+    <!-- ========================================================
+         HERO SECTION: SONIC AI PERSONAL ASSISTANT
+         ======================================================== -->
+    <div class="sonic-assistant-card">
+        <div class="sonic-main-flex">
+            <!-- GLOWING SONIC AI ORB -->
+            <div class="sonic-orb-container" id="sonicOrbContainer" onclick="toggleSpeechRecognition()" title="Click to talk to Sonic AI Assistant">
+                <div class="sonic-orb" id="sonicOrb">
+                    <span>⚡</span>
+                </div>
+                <div class="sonic-orb-ring"></div>
+            </div>
+
+            <div class="sonic-details">
+                <div class="sonic-badge-row">
+                    <span class="sonic-name">🎙️ SONIC AI ASSISTANT</span>
+                    <span class="ai-pill">INTELLIGENT VOICE GUIDANCE</span>
+                    <span class="female-pill" id="voiceGenderBadge">TAMIL FEMALE SLANG</span>
+                    <span id="listeningIndicator" class="listening-indicator" style="display:none;">
+                        ● LISTENING TO YOUR COMMAND...
+                    </span>
+                </div>
+
+                <!-- LIVE SPEECH TRANSCRIPT BOX -->
+                <div class="sonic-transcript-box">
+                    <div class="mic-active-wave" id="micWave">
+                        <div class="mic-bar"></div>
+                        <div class="mic-bar"></div>
+                        <div class="mic-bar"></div>
+                        <div class="mic-bar"></div>
+                    </div>
+                    <div class="transcript-text" id="transcriptText">
+                        <span class="transcript-placeholder">
+                            Tap microphone or say "Take me to Central Hospital", "மருத்துவமனைக்கு போ", "Navigate to Metro"...
+                        </span>
+                    </div>
+                </div>
+
+                <!-- SONIC AI SPOKEN RESPONSE DISPLAY -->
+                <div class="sonic-reply-text action-safe" id="sonicReplyText">
+                    "வணக்கம்! நான் உங்கள் சோனிக் அசிஸ்டன்ட். எங்கே போக வேண்டும் என்று சொல்லுங்கள்!"
+                </div>
+            </div>
+        </div>
+
+        <!-- VOICE INPUT & SEARCH CONTROLS -->
+        <div class="sonic-actions-bar">
+            <button class="mic-btn" id="micBtn" onclick="toggleSpeechRecognition()">
+                <span id="micIcon">🎙️</span>
+                <span id="micBtnText">Talk to Sonic</span>
+            </button>
+
+            <!-- MANUAL DESTINATION SEARCH (OR TYPE TO NAVIGATE) -->
+            <div class="dest-input-wrap">
+                <span style="color:#35d9ff; margin-right:6px;">📍</span>
+                <input type="text" id="destinationInput" class="dest-input" 
+                       placeholder="Enter destination (e.g. Central Hospital, Apollo, Library)..." 
+                       onkeydown="if(event.key==='Enter') setDestinationByText(this.value)">
+                <button class="navigate-btn" onclick="setDestinationByText(document.getElementById('destinationInput').value)">
+                    Navigate
+                </button>
+            </div>
+        </div>
+
+        <!-- QUICK VOICE COMMAND SHORTCUTS -->
+        <div class="quick-chips-row">
+            <span class="chip-label">Quick Destinations:</span>
+            <div class="voice-chip" onclick="executeVoiceCommand('Central Hospital')">🏥 Central Hospital</div>
+            <div class="voice-chip" onclick="executeVoiceCommand('Apollo Pharmacy')">💊 Apollo Pharmacy</div>
+            <div class="voice-chip" onclick="executeVoiceCommand('Metro Station')">🚇 Metro Station</div>
+            <div class="voice-chip" onclick="executeVoiceCommand('Home')">🏡 Home</div>
+            <div class="voice-chip" onclick="executeVoiceCommand('City Library')">📚 City Library</div>
+            <div class="voice-chip" onclick="executeVoiceCommand('Coffee Shop')">☕ Coffee Shop</div>
+        </div>
+
+        <!-- LANGUAGE & SETTINGS ROW -->
+        <div class="va-settings-row">
+            <select id="languageSelector" class="lang-select-box" onchange="changeLanguage(this.value)">
+                <option value="ta" selected>🇮🇳 தமிழ் (Tamil - Female Slang)</option>
+                <option value="en">🌐 English (Sonic Assistant)</option>
+                <option value="hi">🇮🇳 हिन्दी (Hindi)</option>
+                <option value="ml">🇮🇳 മലയാളം (Malayalam)</option>
+                <option value="te">🇮🇳 తెలుగు (Telugu)</option>
+            </select>
+
+            <button class="secondary-btn" onclick="testSonicVoice()">🔊 Test Sonic Voice</button>
+
+            <div class="vol-container" title="Adjust sonar proximity ping volume">
+                <span>🔉 Beep Vol:</span>
+                <input type="range" id="beepVolSlider" class="vol-slider" min="0" max="100" value="20" oninput="changeBeepVolume(this.value)">
+            </div>
+
+            <button class="secondary-btn" id="stopNavQuickBtn" style="display:none;" onclick="cancelNavigation()">
+                🛑 Cancel Navigation
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================
+         TARGET REACHED CELEBRATION BANNER
+         ======================================================== -->
+    <div class="target-reached-banner" id="targetReachedBanner">
+        <div class="target-reached-title">
+            <span>🎉</span>
+            <span id="targetReachedTitleText">TARGET REACHED! / இலக்கு அடையப்பட்டது!</span>
+            <span>🏁</span>
+        </div>
+        <div class="target-reached-sub" id="targetReachedSubText">
+            You have successfully and safely arrived at your destination: <strong id="arrivedDestName">Central Hospital</strong>!
+        </div>
+        <button onclick="dismissTargetReached()" style="background:#208759; padding:10px 22px; font-size:14px;">
+            ✓ Done & Clear Navigation
+        </button>
+    </div>
+
+    <!-- ========================================================
+         ACTIVE NAVIGATION HUD BANNER (SHOWN DURING WALK)
+         ======================================================== -->
+    <div class="active-navigation-card" id="activeNavCard">
+        <div class="nav-top-row">
+            <div class="nav-target-name">
+                <span>🧭 GUIDING TO:</span>
+                <span id="activeNavDestTitle" style="color:var(--accent-gold);">Central Hospital</span>
+            </div>
+
+            <div class="nav-stat-badges">
+                <div class="nav-stat-badge">Distance: <strong id="navDistLeft">350m</strong></div>
+                <div class="nav-stat-badge">Est. Time: <strong id="navTimeLeft">4 min</strong></div>
+                <div class="nav-stat-badge">Speed: <strong>1.2 m/s</strong></div>
+            </div>
+        </div>
+
+        <!-- PROGRESS BAR TOWARDS TARGET -->
+        <div class="progress-track">
+            <div class="progress-bar" id="navProgressBar"></div>
+        </div>
+
+        <div class="nav-footer-controls">
+            <div class="step-instruction" id="stepInstructionText">
+                ⬆ நேரா முன்னாடி போங்க (Walk straight for 80 meters)
+            </div>
+
+            <div style="display:flex; gap:8px;">
+                <a id="gmapsExternalLink" class="gmaps-link-btn" href="#" target="_blank" rel="noopener noreferrer">
+                    🗺️ Open in Google Maps
+                </a>
+                <button class="stop-nav-btn" onclick="cancelNavigation()">
+                    ✕ Stop Navigation
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================
+         GPS INTERACTIVE NAVIGATION MAP (LINKED TO GOOGLE MAPS)
+         ======================================================== -->
+    <div class="map-card">
+        <div class="map-card-header">
+            <div class="map-title">
+                <span>🗺️ LIVE GPS NAVIGATION & GOOGLE MAPS TRACKING</span>
+                <span style="font-size:11.5px; color:#35d9ff; font-weight:normal;">CLICK ANYWHERE ON MAP TO SET TARGET</span>
+            </div>
+            <div class="map-controls-group">
+                <button class="secondary-btn" onclick="recenterMap()">🎯 Center User</button>
+                <button class="secondary-btn" id="simWalkBtn" onclick="toggleSimulatedWalking()">▶ Start Walking</button>
+                <a id="gmapsHeaderLink" class="gmaps-link-btn" href="https://maps.google.com" target="_blank">
+                    🌐 Open Google Maps
+                </a>
+            </div>
+        </div>
+
+        <!-- LEAFLET MAP ELEMENT -->
+        <div id="mapContainer"></div>
+    </div>
+
+    <br>
+
+    <!-- ========================================================
+         MAIN ROW: ANIMATION (LEFT) + DISTANCE ADJUSTING MENU (RIGHT)
+         ======================================================== -->
+    <div class="simulation-split-wrapper">
+
+        <!-- LEFT SIDE: LIVE RADAR HUD ANIMATION -->
+        <div class="card simulation-card">
+            <h3>
+                <span>LIVE 360° OBSTACLE DETECTION HUD</span>
+                <span style="font-size: 11px; color:#35d9ff; font-weight: normal;">SONAR RANGE: 4.0m</span>
+            </h3>
+
+            <div class="simulation-area" id="simulationArea">
+
+                <div class="direction-label front-label">FRONT (0°)</div>
+                <div class="direction-label left-label">LEFT (-90°)</div>
+                <div class="direction-label right-label">RIGHT (+90°)</div>
+
+                <!-- Radar range rings -->
+                <div class="radar-ring r4"><span class="ring-label">4.0m</span></div>
+                <div class="radar-ring r3"><span class="ring-label">3.0m</span></div>
+                <div class="radar-ring r2"><span class="ring-label">2.0m</span></div>
+                <div class="radar-ring r1"><span class="ring-label">1.0m (DANGER)</span></div>
+
+                <!-- Sonic pulses and sweep -->
+                <div class="radar-wave wave-one"></div>
+                <div class="radar-wave wave-two"></div>
+                <div class="radar-sweep"></div>
+
+                <!-- Specs wearer avatar -->
+                <div class="person">
+                    <div class="glasses">◉━━◉</div>
+                    <div class="human">🧍</div>
+                    <div class="person-label">SONIC SHIELD USER</div>
+                </div>
+
+                <!-- Dynamically positioned obstacles -->
+                <div class="obstacle front-obstacle" id="frontObject">
+                    <div class="obstacle-icon">📦</div>
+                    <div class="obstacle-badge safe" id="frontBadge">3.5 m</div>
+                </div>
+
+                <div class="obstacle left-obstacle" id="leftObject">
+                    <div class="obstacle-icon">📦</div>
+                    <div class="obstacle-badge safe" id="leftBadge">3.5 m</div>
+                </div>
+
+                <div class="obstacle right-obstacle" id="rightObject">
+                    <div class="obstacle-icon">📦</div>
+                    <div class="obstacle-badge safe" id="rightBadge">3.5 m</div>
+                </div>
+
+            </div>
+
+            <p id="visualAlert" class="visual-alert">
+                SAFE — பாதை தெளிவா இருக்கு! நேரா போங்க!
+            </p>
+
+            <p class="simulation-note">
+                Real-time proximity coordinates mapped directly to ultrasonic sensors.
+            </p>
+        </div>
+
+        <!-- RIGHT SIDE: DISTANCE ADJUSTING MENU -->
+        <div class="card distance-adjusting-card">
+            <h3>
+                <span>⚙️ DISTANCE ADJUSTING MENU</span>
+                <span style="font-size: 11px; color:#35d9ff; font-weight: normal;">CALIBRATION</span>
+            </h3>
+
+            <!-- FRONT SENSOR ADJUSTER -->
+            <div class="sensor-control-row">
+                <div class="sensor-row-header">
+                    <span class="sensor-name">◉ FRONT SENSOR (0° Ahead)</span>
+                    <span id="frontStatus" class="status safe">SAFE</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;">
+                    <span class="sensor-reading" id="frontValue">3.5 <span class="sensor-unit">meters</span></span>
+                    <span style="font-size:11px; color:#6d8ba8;">Range: 0.2m - 4.0m</span>
+                </div>
+                <div class="slider-and-stepper">
+                    <button class="step-btn" onclick="stepDistance('front', -0.2)">-</button>
+                    <input type="range" id="frontSlider" min="0.2" max="4.0" step="0.1" value="3.5"
+                           oninput="changeDistance('front', this.value)">
+                    <button class="step-btn" onclick="stepDistance('front', 0.2)">+</button>
+                </div>
+                <div class="slider-scale-labels">
+                    <span>0.2m (Close)</span>
+                    <span>2.0m</span>
+                    <span>4.0m (Far)</span>
+                </div>
+            </div>
+
+            <!-- LEFT SENSOR ADJUSTER -->
+            <div class="sensor-control-row">
+                <div class="sensor-row-header">
+                    <span class="sensor-name">◉ LEFT SENSOR (-90° Side)</span>
+                    <span id="leftStatus" class="status safe">SAFE</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;">
+                    <span class="sensor-reading" id="leftValue">3.5 <span class="sensor-unit">meters</span></span>
+                    <span style="font-size:11px; color:#6d8ba8;">Range: 0.2m - 4.0m</span>
+                </div>
+                <div class="slider-and-stepper">
+                    <button class="step-btn" onclick="stepDistance('left', -0.2)">-</button>
+                    <input type="range" id="leftSlider" min="0.2" max="4.0" step="0.1" value="3.5"
+                           oninput="changeDistance('left', this.value)">
+                    <button class="step-btn" onclick="stepDistance('left', 0.2)">+</button>
+                </div>
+                <div class="slider-scale-labels">
+                    <span>0.2m (Close)</span>
+                    <span>2.0m</span>
+                    <span>4.0m (Far)</span>
+                </div>
+            </div>
+
+            <!-- RIGHT SENSOR ADJUSTER -->
+            <div class="sensor-control-row">
+                <div class="sensor-row-header">
+                    <span class="sensor-name">◉ RIGHT SENSOR (+90° Side)</span>
+                    <span id="rightStatus" class="status safe">SAFE</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;">
+                    <span class="sensor-reading" id="rightValue">3.5 <span class="sensor-unit">meters</span></span>
+                    <span style="font-size:11px; color:#6d8ba8;">Range: 0.2m - 4.0m</span>
+                </div>
+                <div class="slider-and-stepper">
+                    <button class="step-btn" onclick="stepDistance('right', -0.2)">-</button>
+                    <input type="range" id="rightSlider" min="0.2" max="4.0" step="0.1" value="3.5"
+                           oninput="changeDistance('right', this.value)">
+                    <button class="step-btn" onclick="stepDistance('right', 0.2)">+</button>
+                </div>
+                <div class="slider-scale-labels">
+                    <span>0.2m (Close)</span>
+                    <span>2.0m</span>
+                    <span>4.0m (Far)</span>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- OVERVIEW SECTION -->
+    <div class="overview">
+
+        <div class="card">
+            <h3>OVERALL SAFETY & SCENARIOS</h3>
+            <div id="overallStatus" class="big-status" style="color:#42e6a4">SAFE</div>
+            <p id="statusMessage">
+                பாதை தெளிவாக உள்ளது.
+            </p>
+
+            <button onclick="setScenario('clear')">Clear Path</button>
+            <button onclick="setScenario('corridor')">Narrow Corridor</button>
+            <button onclick="setScenario('surrounded')">Obstacles Around</button>
+            <button onclick="setScenario('roadside')">Roadside Scenario</button>
+            <button onclick="setScenario('frontBlockLeftClear')">Blocked: Move Left</button>
+            <button onclick="setScenario('frontBlockRightClear')">Blocked: Move Right</button>
+        </div>
+
+        <div class="card">
+            <h3>SONIC AI & GPS TELEMETRY</h3>
+
+            <div class="metric">
+                <span>Sonic AI State</span>
+                <strong id="telemetrySonicState" style="color:var(--accent-cyan)">READY (VOICE & NAV)</strong>
+            </div>
+
+            <div class="metric">
+                <span>Current Coordinates</span>
+                <strong id="telemetryCoords">13.0827° N, 80.2707° E</strong>
+            </div>
+
+            <div class="metric">
+                <span>Active Target</span>
+                <strong id="telemetryTarget">NONE (STANDBY)</strong>
+            </div>
+
+            <div class="metric">
+                <span>Active Language</span>
+                <strong id="telemetryLang" style="color:var(--accent-gold)">தமிழ் (Tamil - Female)</strong>
+            </div>
+
+            <div class="metric">
+                <span>Obstacle Array</span>
+                <strong>3 Ultrasonic Pings Active</strong>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- LOGS & CONTROLS -->
+    <div class="overview">
+
+        <div class="card">
+            <h3>SONIC VOICE & NAVIGATION LOGS</h3>
+            <div id="history" class="log">
+                <div class="log-item">
+                    <span class="log-time">[INIT]</span>
+                    <span>Sonic AI Assistant initialized. Voice recognition & Google Maps connected.</span>
+                </div>
+            </div>
+            <button onclick="clearHistory()">Clear Logs</button>
+        </div>
+
+        <div class="card">
+            <h3>QUICK INSTRUCTIONS</h3>
+            <p style="color:#b7c9d8; font-size:13px; line-height:1.6;">
+                • <strong>Voice Recognition</strong>: Tap the Glowing Sonic Orb or "Talk to Sonic" button, and speak your command.<br>
+                • <strong>Navigation</strong>: Say <em>"Sonic, take me to Central Hospital"</em> or <em>"மருத்துவமனைக்கு போ"</em>.<br>
+                • <strong>Arrival Alert</strong>: When reaching within 5 meters of target, Sonic automatically announces <strong>"Target Reached!"</strong>.<br>
+                • <strong>Google Maps</strong>: Click <em>"Open in Google Maps"</em> anytime for external navigation.
+            </p>
+        </div>
+
+    </div>
+
+</div>
+
+<footer>
+    ◈ SONIC SHIELD SPECS | VOICE RECOGNITION & GOOGLE MAPS GUIDANCE
+    <br><br>
+    Powered by Sonic AI Assistant • Web Speech API • Leaflet & Google Maps
+</footer>
+
+<!-- LEAFLET JAVASCRIPT -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+// ========================================================
+// MULTILINGUAL DICTIONARY WITH COLLOQUIAL SLANG & AI RESPONSES
+// ========================================================
+const TRANSLATIONS = {
+    ta: {
+        code: "ta-IN",
+        name: "தமிழ் (Tamil - Female)",
+        tag: "TAMIL (FEMALE)",
+        sonicGreeting: "வணக்கம்! நான் உங்கள் சோனிக் அசிஸ்டன்ட். எங்கே போக வேண்டும் என்று சொல்லுங்கள்!",
+        listeningPrompt: "சோனிக் கேட்கிறது... எங்கே போக வேண்டும் என்று சொல்லுங்கள்...",
+        routingTo: (dest) => `சரிங்க! ${dest}-க்கு வழி காட்டுகிறேன். முன்னாடி நேரா போங்க!`,
+        phoneticRoutingTo: (dest) => `Saringa! ${dest}-kku vazhi kaattugiren. Munnadi neraa ponga!`,
+        turnLeft: "இடது பக்கம் திரும்புங்க!",
+        turnRight: "வலது பக்கம் திரும்புங்க!",
+        goStraight: "நேரா முன்னாடி போங்க!",
+        targetReached: (dest) => `இலக்கு அடையப்பட்டது! நீங்கள் ${dest} இடத்தை வெற்றிகரமாக அடைந்துவிட்டீர்கள்!`,
+        phoneticTargetReached: (dest) => `Ilakku adaiyappattadhu! Neengal ${dest} idathai vetrigaramaaga adaindhu-vitteergal!`,
+        obstacleAlert: (d, action) => `எச்சரிக்கை! முன்னாடி ${d} மீட்டரில் தடை இருக்கு! ${action}`,
+        actions: {
+            MOVE_LEFT: "⬅ இடது பக்கம் போங்க",
+            MOVE_RIGHT: "வலது பக்கம் போங்க ➡",
+            MOVE_FORWARD: "⬆ நேரா போங்க",
+            STOP: "🛑 நின்னு பின்னாடி வாங்க",
+            SLOW_DOWN: "⚠ மெதுவா போங்க"
+        },
+        guidance: {
+            FRONT_DANGER_LEFT: {
+                native: (d) => `முன்னாடி ${d} மீட்டரில் தடை இருக்கு! இடது பக்கம் போங்க!`,
+                phonetic: (d) => `Munnadi ${d} meettaril thadai irukku! Idadhu pakkam ponga!`
+            },
+            FRONT_DANGER_RIGHT: {
+                native: (d) => `முன்னாடி ${d} மீட்டரில் தடை இருக்கு! வலது பக்கம் போங்க!`,
+                phonetic: (d) => `Munnadi ${d} meettaril thadai irukku! Valadhu pakkam ponga!`
+            },
+            FRONT_DANGER_STOP: {
+                native: () => `ஆபத்து! நாலாபக்கமும் தடை இருக்கு! உடனே நின்னு பின்னாடி வாங்க!`,
+                phonetic: () => `Aabathu! Naala pakkamum thadai irukku! Udane ninnu pinnaadi vaanga!`
+            },
+            PATH_CLEAR: {
+                native: () => `பாதை தெளிவா இருக்கு! நேரா போங்க!`,
+                phonetic: () => `Paadhai thelivaa irukku! Neraa ponga!`
+            }
+        },
+        system: {
+            TEST: { native: "வணக்கம்! சோனிக் ஏஐ அசிஸ்டன்ட் தயாராக உள்ளது. சென்சார்கள் மற்றும் மேப் ஆன்லைன்!", phonetic: "Vanakkam! Sonic AI assistant thayaaraaga ulladhu. Sensors matrum map online!" },
+            RESET: { native: "அமைப்பு ரீசெட் செய்யப்பட்டது.", phonetic: "Amaippu reset seiyyappattadhu." },
+            LANG_CHANGED: { native: "குரல் மொழி தமிழாக மாற்றப்பட்டது.", phonetic: "Kural mozhi Thamizhaaga maatrap-pattadhu." }
+        }
+    },
+    en: {
+        code: "en-US",
+        name: "English",
+        tag: "ENGLISH",
+        sonicGreeting: "Hello! I am Sonic, your personal navigation assistant. Where would you like to go?",
+        listeningPrompt: "Sonic is listening... Speak your destination...",
+        routingTo: (dest) => `Routing to ${dest}. Please proceed straight ahead.`,
+        phoneticRoutingTo: (dest) => `Routing to ${dest}. Please proceed straight ahead.`,
+        turnLeft: "In 20 meters, turn left.",
+        turnRight: "In 20 meters, turn right.",
+        goStraight: "Continue straight along the path.",
+        targetReached: (dest) => `Target reached! You have arrived at ${dest}!`,
+        phoneticTargetReached: (dest) => `Target reached! You have arrived at ${dest}!`,
+        obstacleAlert: (d, action) => `Caution! Obstacle at ${d} meters! ${action}`,
+        actions: {
+            MOVE_LEFT: "⬅ MOVE LEFT",
+            MOVE_RIGHT: "MOVE RIGHT ➡",
+            MOVE_FORWARD: "⬆ MOVE FORWARD",
+            STOP: "🛑 STOP & STEP BACK",
+            SLOW_DOWN: "⚠ SLOW DOWN"
+        },
+        guidance: {
+            FRONT_DANGER_LEFT: {
+                native: (d) => `Obstacle ahead at ${d} meters. Move left!`,
+                phonetic: (d) => `Obstacle ahead at ${d} meters. Move left!`
+            },
+            FRONT_DANGER_RIGHT: {
+                native: (d) => `Obstacle ahead at ${d} meters. Move right!`,
+                phonetic: (d) => `Obstacle ahead at ${d} meters. Move right!`
+            },
+            FRONT_DANGER_STOP: {
+                native: () => `Danger! Obstacles all around. Stop and step back!`,
+                phonetic: () => `Danger! Obstacles all around. Stop and step back!`
+            },
+            PATH_CLEAR: {
+                native: () => `Path is clear. Move forward.`,
+                phonetic: () => `Path is clear. Move forward.`
+            }
+        },
+        system: {
+            TEST: { native: "Sonic AI Assistant is operational. GPS and obstacle sensors online.", phonetic: "Sonic AI Assistant is operational. GPS and obstacle sensors online." },
+            RESET: { native: "System reset to default.", phonetic: "System reset to default." },
+            LANG_CHANGED: { native: "Language changed to English.", phonetic: "Language changed to English." }
+        }
+    },
+    hi: {
+        code: "hi-IN",
+        name: "हिन्दी (Hindi)",
+        tag: "HINDI",
+        sonicGreeting: "नमस्ते! मैं आपका सोनिक असिस्टेंट हूँ। आप कहाँ जाना चाहते हैं?",
+        listeningPrompt: "सोनिक सुन रहा है... अपनी मंजिल का नाम बोलें...",
+        routingTo: (dest) => `ठीक है! ${dest} के लिए रास्ता शुरू किया जा रहा है। सीधे आगे बढ़ें।`,
+        phoneticRoutingTo: (dest) => `Theek hai! ${dest} ke liye raasta shuru kiya jaa raha hai. Seedhe aage badhein.`,
+        turnLeft: "बाएं मुड़ें!",
+        turnRight: "दाएं मुड़ें!",
+        goStraight: "सीधे आगे बढ़ें!",
+        targetReached: (dest) => `मंजिल आ गई! आप सफलतापूर्वक ${dest} पहुंच गए हैं!`,
+        phoneticTargetReached: (dest) => `Manzil aa gayi! Aap safalta-poorvak ${dest} pahunch gaye hain!`,
+        obstacleAlert: (d, action) => `सावधान! आगे ${d} मीटर पर बाधा है! ${action}`,
+        actions: {
+            MOVE_LEFT: "⬅ बाएं मुड़ें",
+            MOVE_RIGHT: "दाएं मुड़ें ➡",
+            MOVE_FORWARD: "⬆ आगे बढ़ें",
+            STOP: "🛑 रुकें",
+            SLOW_DOWN: "⚠ धीरे चलें"
+        },
+        guidance: {
+            FRONT_DANGER_LEFT: {
+                native: (d) => `आगे ${d} मीटर पर रुकावट है। तुरंत बाएं मुड़ें!`,
+                phonetic: (d) => `Aagey ${d} meter par rukavat hai. Turant baayein mudein!`
+            },
+            FRONT_DANGER_RIGHT: {
+                native: (d) => `आगे ${d} मीटर पर रुकावट है। तुरंत दाएं मुड़ें!`,
+                phonetic: (d) => `Aagey ${d} meter par rukavat hai. Turant daayein mudein!`
+            },
+            FRONT_DANGER_STOP: {
+                native: () => `खतरा! चारों तरफ रुकावटें हैं। रुकें!`,
+                phonetic: () => `Khatra! Chaaron taraf rukavatein hain. Rukein!`
+            },
+            PATH_CLEAR: {
+                native: () => `रास्ता साफ है। आगे बढ़ें।`,
+                phonetic: () => `Raasta saaf hai. Aagey badhein.`
+            }
+        },
+        system: {
+            TEST: { native: "सोनिक असिस्टेंट पूरी तरह तैयार है।", phonetic: "Sonic assistant poori tarah taiyaar hai." },
+            RESET: { native: "सिस्टम रीसेट हो गया है।", phonetic: "System reset ho gaya hai." },
+            LANG_CHANGED: { native: "भाषा बदलकर हिन्दी कर दी गई है।", phonetic: "Bhaasha badalkar Hindi kar di gayi hai." }
+        }
+    },
+    ml: {
+        code: "ml-IN",
+        name: "മലയാളം (Malayalam)",
+        tag: "MALAYALAM",
+        sonicGreeting: "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ സോണിക് അസിസ്റ്റന്റ്. എവിടേക്കാണ് പോകേണ്ടത്?",
+        listeningPrompt: "സോണിക് കേൾക്കുന്നു... ലക്ഷ്യസ്ഥാനം പറയൂ...",
+        routingTo: (dest) => `${dest} ലേക്ക് വഴി കാണിക്കുന്നു. നേരെ മുന്നോട്ട് പോകുക.`,
+        phoneticRoutingTo: (dest) => `${dest} lekku vazhi kaanikkunnu. Nere munnottu pokuka.`,
+        turnLeft: "ഇടത്തോട്ട് തിരിയുക!",
+        turnRight: "വലത്തോട്ട് തിരിയുക!",
+        goStraight: "നേരെ മുന്നോട്ട് പോകുക!",
+        targetReached: (dest) => `ലക്ഷ്യത്തിലെത്തി! നിങ്ങൾ ${dest} എത്തിച്ചേർന്നിരിക്കുന്നു!`,
+        phoneticTargetReached: (dest) => `Lakshyathilethi! Ningal ${dest} ethichernnirikkunnu!`,
+        obstacleAlert: (d, action) => `ശ്രദ്ധിക്കുക! മുന്നിൽ ${d} മീറ്ററിൽ തടസ്സമുണ്ട്! ${action}`,
+        actions: {
+            MOVE_LEFT: "⬅ ഇടത്തോട്ട് മാറുക",
+            MOVE_RIGHT: "വലത്തോട്ട് മാറുക ➡",
+            MOVE_FORWARD: "⬆ മുന്നോട്ട് പോകുക",
+            STOP: "🛑 നിൽക്കുക",
+            SLOW_DOWN: "⚠ വേഗത കുറയ്ക്കുക"
+        },
+        guidance: {
+            FRONT_DANGER_LEFT: {
+                native: (d) => `മുന്നിൽ ${d} മീറ്ററിൽ തടസ്സമുണ്ട്! ഇടത്തോട്ട് മാറുക!`,
+                phonetic: (d) => `Munnil ${d} meteril thadassamundu! Idathottu maaruka!`
+            },
+            FRONT_DANGER_RIGHT: {
+                native: (d) => `മുന്നിൽ ${d} മീറ്ററിൽ തടസ്സമുണ്ട്! വലത്തോട്ട് മാറുക!`,
+                phonetic: (d) => `Munnil ${d} meteril thadassamundu! Valathottu maaruka!`
+            },
+            FRONT_DANGER_STOP: {
+                native: () => `അപകടം! എല്ലാ വശങ്ങളിലും തടസ്സങ്ങൾ. ഉടൻ നിൽക്കുക!`,
+                phonetic: () => `Apadakam! Ella vashangalilum thadassangal. Udan nilkkuka!`
+            },
+            PATH_CLEAR: {
+                native: () => `വഴി വ്യക്തമാണ്. നേരെ മുന്നോട്ട് പോകുക.`,
+                phonetic: () => `Vazhi vyakthamaanu. Nere munnottu pokuka.`
+            }
+        },
+        system: {
+            TEST: { native: "സോണിക് അസിസ്റ്റന്റ് സജീവമാണ്.", phonetic: "Sonic assistant sajeevamaanu." },
+            RESET: { native: "സിസ്റ്റം റീസെറ്റ് ചെയ്തു.", phonetic: "System reset cheythu." },
+            LANG_CHANGED: { native: "ഭാഷ മലയാളമാക്കി മാറ്റി.", phonetic: "Bhasha Malayalamaakki maati." }
+        }
+    },
+    te: {
+        code: "te-IN",
+        name: "తెలుగు (Telugu)",
+        tag: "TELUGU",
+        sonicGreeting: "నమస్కారం! నేను మీ సోనిక్ అసిస్టెంట్‌ని. మీరు ఎక్కడికి వెళ్లాలి?",
+        listeningPrompt: "సోనిక్ వింటోంది... గమ్యస్థానాన్ని చెప్పండి...",
+        routingTo: (dest) => `${dest} కి మార్గం చూపుతున్నాను. తిన్నగా ముందుకు వెళ్లండి.`,
+        phoneticRoutingTo: (dest) => `${dest} ki maargam chooputhunnaanu. Thinnaga munduku vellandi.`,
+        turnLeft: "ఎడమవైపు తిరగండి!",
+        turnRight: "కుడివైపు తిరగండి!",
+        goStraight: "తిన్నగా ముందుకు వెళ్లండి!",
+        targetReached: (dest) => `గమ్యస్థానం చేరుకున్నారు! మీరు విజయవంతంగా ${dest} చేరుకున్నారు!`,
+        phoneticTargetReached: (dest) => `Gamyasthanam cherukunnaru! Meeru vijayavanthamga ${dest} cherukunnaru!`,
+        obstacleAlert: (d, action) => `జాగ్రత్త! ముందు ${d} మీటర్లలో అడ్డంకి ఉంది! ${action}`,
+        actions: {
+            MOVE_LEFT: "⬅ ఎడమవైపు వెళ్లండి",
+            MOVE_RIGHT: "కుడివైపు వెళ్లండి ➡",
+            MOVE_FORWARD: "⬆ ముందుకు సాగండి",
+            STOP: "🛑 ఆగండి",
+            SLOW_DOWN: "⚠ నెమ్మదిగా నడవండి"
+        },
+        guidance: {
+            FRONT_DANGER_LEFT: {
+                native: (d) => `ముందు ${d} మీటర్లలో అడ్డంకి ఉంది! ఎడమవైపు వెళ్ళండి!`,
+                phonetic: (d) => `Mundu ${d} meterlalō addamki undi! Edamavaipu vellandi!`
+            },
+            FRONT_DANGER_RIGHT: {
+                native: (d) => `ముందు ${d} మీటర్లలో అడ్డంకి ఉంది! కుడివైపు వెళ్ళండి!`,
+                phonetic: (d) => `Mundu ${d} meterlalō addamki undi! Kudivaipu vellandi!`
+            },
+            FRONT_DANGER_STOP: {
+                native: () => `ప్రమాదం! చుట్టూ అడ్డంకులు ఉన్నాయి. ఆగండి!`,
+                phonetic: () => `Pramādam! Chuttū addamkulu unnāyi. Āgandi!`
+            },
+            PATH_CLEAR: {
+                native: () => `దారి స్పష్టంగా ఉంది. తిన్నగా ముందుకు వెళ్లండి.`,
+                phonetic: () => `Daari spashtangā undi. Thinnagā munduku vellandi.`
+            }
+        },
+        system: {
+            TEST: { native: "సోనిక్ అసిస్టెంట్ సిద్ధంగా ఉంది.", phonetic: "Sonic assistant siddhangaa undi." },
+            RESET: { native: "సిస్టమ్ రీసెట్ చేయబడింది.", phonetic: "System reset cheyabadindi." },
+            LANG_CHANGED: { native: "భాష తెలుగులోకి మార్చబడింది.", phonetic: "Bhaasha Teluguloki maarchabadindi." }
+        }
+    }
+};
+
+// ========================================================
+// STATE MANAGEMENT
+// ========================================================
+let currentLanguage = "ta"; // Default Tamil Female
+let isListening = false;
+let speechRecognizer = null;
+
+let distances = {
+    front: 3.5,
+    left: 3.5,
+    right: 3.5
+};
+
+let previousStatus = { front: "SAFE", left: "SAFE", right: "SAFE" };
+
+let voiceEnabled = true;
+let soundEnabled = true;
+let beepVolume = 0.012; // 80% reduced gentle volume
+let isSpeakingNow = false;
+
+let audioCtx = null;
+let beepInterval = null;
+let availableVoices = [];
+
+// NAVIGATION & MAP STATE
+let map = null;
+let userMarker = null;
+let targetMarker = null;
+let routeLine = null;
+
+// User coordinates (Default: Chennai Central Area)
+let userLocation = { lat: 13.0827, lng: 80.2707 };
+let activeDestination = null;
+let destinationCoords = null;
+let navigationSteps = [];
+let currentStepIndex = 0;
+let walkingInterval = null;
+let isWalking = false;
+
+// Known Preset Locations
+const PRESET_PLACES = {
+    "central hospital": { name: "Central Hospital", lat: 13.0862, lng: 80.2760 },
+    "hospital": { name: "Central Hospital", lat: 13.0862, lng: 80.2760 },
+    "மருத்துவமனை": { name: "Central Hospital", lat: 13.0862, lng: 80.2760 },
+    "apollo pharmacy": { name: "Apollo Pharmacy", lat: 13.0845, lng: 80.2725 },
+    "pharmacy": { name: "Apollo Pharmacy", lat: 13.0845, lng: 80.2725 },
+    "மருந்தகம்": { name: "Apollo Pharmacy", lat: 13.0845, lng: 80.2725 },
+    "metro station": { name: "Central Metro Station", lat: 13.0818, lng: 80.2745 },
+    "metro": { name: "Central Metro Station", lat: 13.0818, lng: 80.2745 },
+    "மெட்ரோ": { name: "Central Metro Station", lat: 13.0818, lng: 80.2745 },
+    "home": { name: "Home Residence", lat: 13.0805, lng: 80.2665 },
+    "வீடு": { name: "Home Residence", lat: 13.0805, lng: 80.2665 },
+    "city library": { name: "City Library", lat: 13.0855, lng: 80.2680 },
+    "library": { name: "City Library", lat: 13.0855, lng: 80.2680 },
+    "நூலகம்": { name: "City Library", lat: 13.0855, lng: 80.2680 },
+    "coffee shop": { name: "Sonic Cafe", lat: 13.0838, lng: 80.2688 },
+    "cafe": { name: "Sonic Cafe", lat: 13.0838, lng: 80.2688 }
+};
+
+// ========================================================
+// INITIALIZATION: AUDIO, MAP & SPEECH RECOGNITION
+// ========================================================
+function initAudio() {
+    if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+}
+
+function initMap() {
+    if (typeof L === 'undefined') return;
+
+    map = L.map('mapContainer').setView([userLocation.lat, userLocation.lng], 16);
+
+    // High quality OpenStreetMap / Carto tiles
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        maxZoom: 19
+    }).addTo(map);
+
+    // Custom Specs Wearer User Icon
+    const userIcon = L.divIcon({
+        className: 'user-pin-icon',
+        html: `<div style="background:#35d9ff; color:#07111f; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:bold; border:2px solid #fff; box-shadow:0 0 14px #35d9ff;">🧍</div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
+    });
+
+    userMarker = L.marker([userLocation.lat, userLocation.lng], { icon: userIcon }).addTo(map);
+    userMarker.bindPopup("<b>Sonic Shield Wearer</b><br>Current Location").openPopup();
+
+    // Map click sets custom target
+    map.on('click', function(e) {
+        const destName = `Point (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`;
+        startNavigationTo(destName, e.latlng.lat, e.latlng.lng);
+    });
+
+    updateGoogleMapsLink();
+}
+
+// Update Google Maps Link based on coordinates
+function updateGoogleMapsLink(destLat = null, destLng = null, destName = "") {
+    const headerLink = document.getElementById("gmapsHeaderLink");
+    const activeLink = document.getElementById("gmapsExternalLink");
+
+    let url = `https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}`;
+    if (destLat && destLng) {
+        url += `&destination=${destLat},${destLng}&travelmode=walking`;
+    } else {
+        url = `https://www.google.com/maps/@${userLocation.lat},${userLocation.lng},16z`;
+    }
+
+    if (headerLink) headerLink.href = url;
+    if (activeLink) activeLink.href = url;
+}
+
+// Recenter Map on User
+function recenterMap() {
+    if (map && userMarker) {
+        map.setView([userLocation.lat, userLocation.lng], 16);
+    }
+}
+
+// ========================================================
+// SPEECH RECOGNITION (VOICE COMMANDS STT)
+// ========================================================
+function initSpeechRecognition() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        addLog("Speech Recognition is not supported in this browser. Please use Chrome/Edge or type your destination.");
+        return;
+    }
+
+    speechRecognizer = new SpeechRecognition();
+    speechRecognizer.continuous = false;
+    speechRecognizer.interimResults = true;
+    speechRecognizer.lang = TRANSLATIONS[currentLanguage].code;
+
+    speechRecognizer.onstart = function() {
+        isListening = true;
+        updateSonicOrbState();
+        document.getElementById("listeningIndicator").style.display = "inline-flex";
+        document.getElementById("micBtn").classList.add("active-listening");
+        document.getElementById("micBtnText").textContent = "Listening...";
+        document.getElementById("micWave").classList.add("live");
+        document.getElementById("transcriptText").innerHTML = `<span class="transcript-placeholder">${TRANSLATIONS[currentLanguage].listeningPrompt}</span>`;
+    };
+
+    speechRecognizer.onresult = function(event) {
+        let transcript = "";
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+            transcript += event.results[i][0].transcript;
+        }
+
+        const transcriptElem = document.getElementById("transcriptText");
+        transcriptElem.innerHTML = `<strong>"</strong>${transcript}<strong>"</strong>`;
+
+        if (event.results[0].isFinal) {
+            processVoiceCommand(transcript.trim());
+        }
+    };
+
+    speechRecognizer.onerror = function(event) {
+        addLog(`Voice Recognition error: ${event.error}`);
+        stopSpeechRecognition();
+    };
+
+    speechRecognizer.onend = function() {
+        stopSpeechRecognition();
+    };
+}
+
+function toggleSpeechRecognition() {
+    initAudio();
+    if (!speechRecognizer) {
+        initSpeechRecognition();
+    }
+    if (!speechRecognizer) return;
+
+    if (isListening) {
+        speechRecognizer.stop();
+        stopSpeechRecognition();
+    } else {
+        speechRecognizer.lang = TRANSLATIONS[currentLanguage].code;
+        try {
+            speechRecognizer.start();
+        } catch(e) {
+            speechRecognizer.stop();
+        }
+    }
+}
+
+function stopSpeechRecognition() {
+    isListening = false;
+    updateSonicOrbState();
+    document.getElementById("listeningIndicator").style.display = "none";
+    document.getElementById("micBtn").classList.remove("active-listening");
+    document.getElementById("micBtnText").textContent = "Talk to Sonic";
+    document.getElementById("micWave").classList.remove("live");
+}
+
+function updateSonicOrbState() {
+    const orb = document.getElementById("sonicOrb");
+    if (!orb) return;
+
+    orb.classList.remove("listening", "speaking");
+    if (isListening) {
+        orb.classList.add("listening");
+    } else if (isSpeakingNow) {
+        orb.classList.add("speaking");
+    }
+}
+
+// Parse spoken voice commands
+function processVoiceCommand(cmd) {
+    addLog(`Heard Voice Command: "${cmd}"`);
+    const cleanCmd = cmd.toLowerCase();
+
+    // Check for Cancel / Stop
+    if (cleanCmd.includes("stop") || cleanCmd.includes("cancel") || cleanCmd.includes("நிறுத்து") || cleanCmd.includes("ரோகோ")) {
+        cancelNavigation();
+        speakSonic("Navigation stopped. வழிகாட்டுதல் நிறுத்தப்பட்டது.");
+        return;
+    }
+
+    // Check for Landmark match
+    let matchedPlace = null;
+    for (const [keyword, place] of Object.entries(PRESET_PLACES)) {
+        if (cleanCmd.includes(keyword)) {
+            matchedPlace = place;
+            break;
+        }
+    }
+
+    if (matchedPlace) {
+        startNavigationTo(matchedPlace.name, matchedPlace.lat, matchedPlace.lng);
+        return;
+    }
+
+    // Extract generic destination if user said "take me to X", "navigate to X", etc.
+    const patterns = [
+        /(?:take me to|navigate to|go to|find|where is)\s+(.*)/i,
+        /(.*)(?:க்கு போ|க்கு வழி|எங்கே இருக்கு)/i
+    ];
+
+    let extracted = "";
+    for (const pat of patterns) {
+        const m = cleanCmd.match(pat);
+        if (m && m[1]) {
+            extracted = m[1].trim();
+            break;
+        }
+    }
+
+    if (extracted.length > 2) {
+        setDestinationByText(extracted);
+    } else {
+        // Fallback default navigation to Central Hospital
+        startNavigationTo(cmd, 13.0862, 80.2760);
+    }
+}
+
+function executeVoiceCommand(placeName) {
+    initAudio();
+    processVoiceCommand(`take me to ${placeName}`);
+}
+
+function setDestinationByText(text) {
+    if (!text || text.trim() === "") return;
+    initAudio();
+    const clean = text.trim();
+    let place = PRESET_PLACES[clean.toLowerCase()];
+
+    if (place) {
+        startNavigationTo(place.name, place.lat, place.lng);
+    } else {
+        // Generate coordinates around user
+        const offsetLat = (Math.random() - 0.5) * 0.008;
+        const offsetLng = (Math.random() - 0.5) * 0.008;
+        startNavigationTo(clean, userLocation.lat + offsetLat, userLocation.lng + offsetLng);
+    }
+}
+
+// ========================================================
+// ROUTE PLANNING & TURN-BY-TURN NAVIGATION
+// ========================================================
+function startNavigationTo(destName, destLat, destLng) {
+    activeDestination = destName;
+    destinationCoords = { lat: destLat, lng: destLng };
+
+    // Update Telemetry & UI
+    document.getElementById("telemetryTarget").textContent = destName;
+    document.getElementById("activeNavDestTitle").textContent = destName;
+    document.getElementById("activeNavCard").classList.add("visible");
+    document.getElementById("stopNavQuickBtn").style.display = "inline-block";
+    document.getElementById("targetReachedBanner").classList.remove("visible");
+
+    // Calculate Route Waypoints
+    generateRouteWaypoints(userLocation, destinationCoords);
+
+    // Update Leaflet Target Marker
+    if (map) {
+        if (targetMarker) map.removeLayer(targetMarker);
+        const targetIcon = L.divIcon({
+            className: 'target-pin-icon',
+            html: `<div style="background:#ff5c70; color:#fff; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:bold; border:2px solid #fff; box-shadow:0 0 16px #ff5c70;">🏁</div>`,
+            iconSize: [36, 36],
+            iconAnchor: [18, 18]
+        });
+
+        targetMarker = L.marker([destLat, destLng], { icon: targetIcon }).addTo(map);
+        targetMarker.bindPopup(`<b>Destination: ${destName}</b>`).openPopup();
+
+        // Draw glowing route polyline
+        if (routeLine) map.removeLayer(routeLine);
+        const latlngs = navigationSteps.map(s => [s.lat, s.lng]);
+        routeLine = L.polyline(latlngs, {
+            color: '#35d9ff',
+            weight: 6,
+            opacity: 0.85,
+            dashArray: '8, 8'
+        }).addTo(map);
+
+        map.fitBounds(routeLine.getBounds(), { padding: [50, 50] });
+    }
+
+    updateGoogleMapsLink(destLat, destLng, destName);
+
+    // Sonic Voice Response
+    const t = TRANSLATIONS[currentLanguage];
+    const reply = t.routingTo(destName);
+    const phoneticReply = t.phoneticRoutingTo(destName);
+
+    document.getElementById("sonicReplyText").innerHTML = `"${reply}"`;
+    speakSonic(reply, phoneticReply, true);
+
+    addLog(`Navigation initiated towards [${destName}]. Coordinates: ${destLat.toFixed(4)}, ${destLng.toFixed(4)}`);
+
+    // Auto-start simulated walking
+    startSimulatedWalking();
+}
+
+function generateRouteWaypoints(start, end) {
+    navigationSteps = [];
+    currentStepIndex = 0;
+
+    // Create 7 realistic waypoints simulating streets
+    const numPoints = 8;
+    for (let i = 0; i <= numPoints; i++) {
+        const frac = i / numPoints;
+        const wiggle = Math.sin(frac * Math.PI) * 0.0012;
+        const lat = start.lat + (end.lat - start.lat) * frac + wiggle;
+        const lng = start.lng + (end.lng - start.lng) * frac;
+
+        let instruction = "Walk straight";
+        if (i === 2) instruction = "In 20 meters, veer slightly left";
+        if (i === 5) instruction = "Turn right onto the main walkway";
+        if (i === numPoints) instruction = "Destination is ahead!";
+
+        navigationSteps.push({ lat, lng, instruction });
+    }
+
+    updateNavStats(380, 4);
+}
+
+function updateNavStats(distMeters, timeMins) {
+    document.getElementById("navDistLeft").textContent = `${Math.max(0, Math.round(distMeters))}m`;
+    document.getElementById("navTimeLeft").textContent = `${Math.max(1, Math.round(timeMins))} min`;
+
+    const progressFrac = Math.min(100, Math.max(0, ((8 - (navigationSteps.length - currentStepIndex)) / 8) * 100));
+    document.getElementById("navProgressBar").style.width = `${progressFrac}%`;
+}
+
+// Simulated Walking along Route
+function startSimulatedWalking() {
+    if (walkingInterval) clearInterval(walkingInterval);
+    isWalking = true;
+    document.getElementById("simWalkBtn").textContent = "⏹ Stop Walking";
+    document.getElementById("simWalkBtn").classList.add("danger-btn");
+
+    walkingInterval = setInterval(() => {
+        if (!activeDestination || currentStepIndex >= navigationSteps.length) {
+            handleTargetReached();
+            return;
+        }
+
+        const curStep = navigationSteps[currentStepIndex];
+        userLocation.lat = curStep.lat;
+        userLocation.lng = curStep.lng;
+
+        // Move User Marker
+        if (userMarker) {
+            userMarker.setLatLng([curStep.lat, curStep.lng]);
+        }
+
+        // Remaining distance calculation
+        const remainingSteps = navigationSteps.length - currentStepIndex - 1;
+        const distRemaining = remainingSteps * 48; // meters
+        const timeRemaining = Math.ceil(distRemaining / 70); // mins
+
+        updateNavStats(distRemaining, timeRemaining);
+
+        // Turn instruction
+        const t = TRANSLATIONS[currentLanguage];
+        let stepText = curStep.instruction;
+        if (currentStepIndex === 2) stepText = t.turnLeft;
+        if (currentStepIndex === 5) stepText = t.turnRight;
+        if (remainingSteps === 0) stepText = "Destination reached!";
+
+        document.getElementById("stepInstructionText").innerHTML = `🧭 ${stepText}`;
+
+        // Spoken turn updates at intermediate waypoints
+        if (currentStepIndex === 2 || currentStepIndex === 5) {
+            speakSonic(stepText, stepText, false);
+        }
+
+        currentStepIndex++;
+
+        // When reaching final destination
+        if (currentStepIndex >= navigationSteps.length || distRemaining <= 5) {
+            handleTargetReached();
+        }
+    }, 2800);
+}
+
+function toggleSimulatedWalking() {
+    initAudio();
+    if (isWalking) {
+        clearInterval(walkingInterval);
+        walkingInterval = null;
+        isWalking = false;
+        document.getElementById("simWalkBtn").textContent = "▶ Start Walking";
+        document.getElementById("simWalkBtn").classList.remove("danger-btn");
+        addLog("Simulated walking paused.");
+    } else {
+        if (!activeDestination) {
+            executeVoiceCommand('Central Hospital');
+        } else {
+            startSimulatedWalking();
+        }
+    }
+}
+
+// ========================================================
+// TARGET REACHED HANDLER
+// ========================================================
+function handleTargetReached() {
+    if (walkingInterval) {
+        clearInterval(walkingInterval);
+        walkingInterval = null;
+    }
+    isWalking = false;
+    document.getElementById("simWalkBtn").textContent = "▶ Start Walking";
+    document.getElementById("simWalkBtn").classList.remove("danger-btn");
+
+    const destName = activeDestination || "your destination";
+    const t = TRANSLATIONS[currentLanguage];
+
+    const nativeReached = t.targetReached(destName);
+    const phoneticReached = t.phoneticTargetReached(destName);
+
+    // Play Celebratory Chime
+    playCelebrationChime();
+
+    // Show Celebration Banner
+    const banner = document.getElementById("targetReachedBanner");
+    document.getElementById("arrivedDestName").textContent = destName;
+    document.getElementById("targetReachedTitleText").textContent = `TARGET REACHED! / ${destName}`;
+    banner.classList.add("visible");
+
+    // Sonic Voice Announcement
+    document.getElementById("sonicReplyText").innerHTML = `🎉 "${nativeReached}"`;
+    speakSonic(nativeReached, phoneticReached, true);
+
+    addLog(`TARGET REACHED! User safely arrived at [${destName}].`);
+}
+
+function dismissTargetReached() {
+    document.getElementById("targetReachedBanner").classList.remove("visible");
+    cancelNavigation();
+}
+
+function cancelNavigation() {
+    if (walkingInterval) {
+        clearInterval(walkingInterval);
+        walkingInterval = null;
+    }
+    isWalking = false;
+    activeDestination = null;
+    currentStepIndex = 0;
+
+    document.getElementById("activeNavCard").classList.remove("visible");
+    document.getElementById("stopNavQuickBtn").style.display = "none";
+    document.getElementById("simWalkBtn").textContent = "▶ Start Walking";
+    document.getElementById("simWalkBtn").classList.remove("danger-btn");
+    document.getElementById("telemetryTarget").textContent = "NONE (STANDBY)";
+
+    if (map) {
+        if (targetMarker) { map.removeLayer(targetMarker); targetMarker = null; }
+        if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    }
+
+    addLog("Active navigation cleared.");
+}
+
+function playCelebrationChime() {
+    initAudio();
+    if (!audioCtx) return;
+
+    try {
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        notes.forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.12);
+
+            gain.gain.setValueAtTime(0.04, audioCtx.currentTime + i * 0.12);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + i * 0.12 + 0.35);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(audioCtx.currentTime + i * 0.12);
+            osc.stop(audioCtx.currentTime + i * 0.12 + 0.35);
+        });
+    } catch(e) {}
+}
+
+// ========================================================
+// SONIC SPEECH SYNTHESIS ENGINE (FEMALE TAMIL + MULTILINGUAL)
+// ========================================================
+function populateVoices() {
+    if ('speechSynthesis' in window) {
+        availableVoices = window.speechSynthesis.getVoices();
+    }
+}
+
+if ('speechSynthesis' in window) {
+    populateVoices();
+    window.speechSynthesis.onvoiceschanged = populateVoices;
+}
+
+function speakSonic(nativeText, phoneticText = null, forceImmediate = false) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+
+    const t = TRANSLATIONS[currentLanguage];
+    if (forceImmediate || window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+    }
+
+    // Match Native Regional Voice
+    const matchedVoice = availableVoices.find(v => {
+        const vLang = v.lang.toLowerCase().replace('_', '-');
+        return vLang.startsWith(currentLanguage) || vLang.startsWith(t.code.toLowerCase());
+    });
+
+    let voiceToUse = matchedVoice;
+    let textToSpeak = nativeText;
+
+    // Female voice resolution fallback
+    if (!voiceToUse) {
+        voiceToUse = availableVoices.find(v => {
+            const name = v.name.toLowerCase();
+            return name.includes('female') || name.includes('zira') || name.includes('kalpana') || name.includes('heera') || name.includes('tamil');
+        }) || null;
+
+        if (currentLanguage !== 'en' && phoneticText) {
+            textToSpeak = phoneticText;
+        }
+    }
+
+    const utterance = new SpeechSynthesisUtterance(textToSpeak);
+    if (voiceToUse) {
+        utterance.voice = voiceToUse;
+        utterance.lang = voiceToUse.lang;
+    } else {
+        utterance.lang = currentLanguage === 'en' ? 'en-US' : (matchedVoice ? t.code : 'en-US');
+    }
+
+    // Female vocal tuning: pitch 1.25 gives friendly natural tone
+    utterance.pitch = 1.25;
+    utterance.rate = 0.98;
+    utterance.volume = 1.0;
+
+    utterance.onstart = () => {
+        isSpeakingNow = true;
+        updateSonicOrbState();
+    };
+
+    utterance.onend = () => {
+        isSpeakingNow = false;
+        updateSonicOrbState();
+    };
+
+    utterance.onerror = (e) => {
+        isSpeakingNow = false;
+        updateSonicOrbState();
+
+        if (textToSpeak === nativeText && currentLanguage !== 'en' && phoneticText) {
+            const fallbackUtt = new SpeechSynthesisUtterance(phoneticText);
+            fallbackUtt.pitch = 1.25;
+            fallbackUtt.rate = 0.98;
+            fallbackUtt.onstart = () => { isSpeakingNow = true; updateSonicOrbState(); };
+            fallbackUtt.onend = () => { isSpeakingNow = false; updateSonicOrbState(); };
+            window.speechSynthesis.speak(fallbackUtt);
+        }
+    };
+
+    window.speechSynthesis.speak(utterance);
+}
+
+function testSonicVoice() {
+    initAudio();
+    const t = TRANSLATIONS[currentLanguage];
+    speakSonic(t.system.TEST.native, t.system.TEST.phonetic, true);
+    playSonarBeep(640, 0.08);
+}
+
+function changeLanguage(langKey) {
+    initAudio();
+    if (TRANSLATIONS[langKey]) {
+        currentLanguage = langKey;
+        const t = TRANSLATIONS[currentLanguage];
+
+        document.getElementById("telemetryLang").textContent = t.name;
+        document.getElementById("voiceGenderBadge").textContent = (langKey === 'ta') ? "TAMIL FEMALE SLANG" : "FEMALE SYNTHESIZER";
+
+        if (speechRecognizer) {
+            speechRecognizer.lang = t.code;
+        }
+
+        speakSonic(t.system.LANG_CHANGED.native, t.system.LANG_CHANGED.phonetic, true);
+        addLog(`Language switched to ${t.name}`);
+        updateDashboard();
+    }
+}
+
+// ========================================================
+// REDUCED GENTLE SONAR BEEP (WITH AUTOMATIC DUCKING)
+// ========================================================
+function changeBeepVolume(val) {
+    beepVolume = (Number(val) / 100) * 0.035;
+}
+
+function playSonarBeep(freq = 520, duration = 0.06) {
+    if (!soundEnabled || isSpeakingNow || beepVolume <= 0.001) return;
+    initAudio();
+    if (!audioCtx) return;
+
+    try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+        gain.gain.setValueAtTime(beepVolume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    } catch(e) {}
+}
+
+function updateSonarBeepRate(minDist) {
+    if (beepInterval) {
+        clearInterval(beepInterval);
+        beepInterval = null;
+    }
+
+    if (!soundEnabled) return;
+
+    let intervalMs = 0;
+    let freq = 480;
+
+    if (minDist < 0.8) {
+        intervalMs = 260;
+        freq = 640;
+    } else if (minDist < 1.5) {
+        intervalMs = 500;
+        freq = 560;
+    } else if (minDist < 2.5) {
+        intervalMs = 950;
+        freq = 480;
+    }
+
+    if (intervalMs > 0) {
+        beepInterval = setInterval(() => {
+            playSonarBeep(freq, 0.05);
+        }, intervalMs);
+    }
+}
+
+// ========================================================
+// SENSOR CONTROLS & RADAR SIMULATION
+// ========================================================
+function stepDistance(sensor, delta) {
+    initAudio();
+    let val = parseFloat(distances[sensor]) + delta;
+    val = Math.max(0.2, Math.min(4.0, parseFloat(val.toFixed(1))));
+    changeDistance(sensor, val);
+    const slider = document.getElementById(sensor + "Slider");
+    if (slider) slider.value = val;
+}
+
+function changeDistance(sensor, value) {
+    initAudio();
+    distances[sensor] = parseFloat(value);
+    updateDashboard();
+}
+
+function getZone(distance) {
+    if (distance < 1.0) return { label: "DANGER", class: "danger" };
+    if (distance < 1.8) return { label: "WARNING", class: "warning" };
+    if (distance < 2.5) return { label: "CAUTION", class: "caution" };
+    return { label: "SAFE", class: "safe" };
+}
+
+function updateHUDObstacles() {
+    const frontObj = document.getElementById("frontObject");
+    const leftObj = document.getElementById("leftObject");
+    const rightObj = document.getElementById("rightObject");
+
+    const simArea = document.getElementById("simulationArea");
+    if (!simArea) return;
+    const h = simArea.clientHeight || 380;
+    const w = simArea.clientWidth || 550;
+
+    const personY = h * 0.70;
+    const personX = w * 0.50;
+
+    const maxFrontTravel = personY - 45;
+    const frontFrac = Math.min(1.0, (distances.front - 0.2) / 3.8);
+    const frontTop = personY - (maxFrontTravel * (0.15 + 0.85 * frontFrac));
+    frontObj.style.top = `${frontTop}px`;
+    frontObj.style.left = `${personX}px`;
+    frontObj.style.transform = `translate(-50%, -50%)`;
+
+    const maxLeftTravel = personX - 45;
+    const leftFrac = Math.min(1.0, (distances.left - 0.2) / 3.8);
+    const leftX = personX - (maxLeftTravel * (0.15 + 0.85 * leftFrac));
+    leftObj.style.top = `${personY}px`;
+    leftObj.style.left = `${leftX}px`;
+    leftObj.style.transform = `translate(-50%, -50%)`;
+
+    const maxRightTravel = (w - personX) - 45;
+    const rightFrac = Math.min(1.0, (distances.right - 0.2) / 3.8);
+    const rightX = personX + (maxRightTravel * (0.15 + 0.85 * rightFrac));
+    rightObj.style.top = `${personY}px`;
+    rightObj.style.left = `${rightX}px`;
+    rightObj.style.transform = `translate(-50%, -50%)`;
+
+    const fz = getZone(distances.front);
+    const lz = getZone(distances.left);
+    const rz = getZone(distances.right);
+
+    document.getElementById("frontBadge").className = `obstacle-badge ${fz.class}`;
+    document.getElementById("frontBadge").textContent = `${distances.front.toFixed(1)}m`;
+
+    document.getElementById("leftBadge").className = `obstacle-badge ${lz.class}`;
+    document.getElementById("leftBadge").textContent = `${distances.left.toFixed(1)}m`;
+
+    document.getElementById("rightBadge").className = `obstacle-badge ${rz.class}`;
+    document.getElementById("rightBadge").textContent = `${distances.right.toFixed(1)}m`;
+}
+
+function updateDashboard() {
+    const t = TRANSLATIONS[currentLanguage];
+
+    const frontZone = getZone(distances.front);
+    const leftZone = getZone(distances.left);
+    const rightZone = getZone(distances.right);
+
+    document.getElementById("frontValue").innerHTML = `${distances.front.toFixed(1)} <span class="sensor-unit">meters</span>`;
+    document.getElementById("leftValue").innerHTML = `${distances.left.toFixed(1)} <span class="sensor-unit">meters</span>`;
+    document.getElementById("rightValue").innerHTML = `${distances.right.toFixed(1)} <span class="sensor-unit">meters</span>`;
+
+    updateStatusPill("frontStatus", frontZone);
+    updateStatusPill("leftStatus", leftZone);
+    updateStatusPill("rightStatus", rightZone);
+
+    updateHUDObstacles();
+
+    // Overall Status
+    const zones = [frontZone, leftZone, rightZone];
+    let overallText = "SAFE";
+    let overallColor = "#42e6a4";
+    let statusMsg = "பாதை தெளிவாக உள்ளது.";
+
+    if (zones.some(z => z.class === "danger")) {
+        overallText = "DANGER";
+        overallColor = "#ff5c70";
+        statusMsg = "தடை மிக அருகில் உள்ளது! உடனே விலகவும்!";
+    } else if (zones.some(z => z.class === "warning")) {
+        overallText = "WARNING";
+        overallColor = "#ff9f43";
+        statusMsg = "தடை நெருங்கி வருகிறது. கவனித்து நடக்கவும்.";
+    } else if (zones.some(z => z.class === "caution")) {
+        overallText = "CAUTION";
+        overallColor = "#ffd166";
+        statusMsg = "எச்சரிக்கை! அருகில் தடைகள் உள்ளன.";
+    }
+
+    const overallElem = document.getElementById("overallStatus");
+    overallElem.textContent = overallText;
+    overallElem.style.color = overallColor;
+    document.getElementById("statusMessage").textContent = statusMsg;
+
+    // Obstacle Proximity Warning during Navigation
+    if (distances.front < 1.0) {
+        const action = distances.left >= 1.8 ? t.actions.MOVE_LEFT : t.actions.MOVE_RIGHT;
+        const alertMsg = t.obstacleAlert(distances.front.toFixed(1), action);
+        document.getElementById("visualAlert").innerHTML = `<strong>⚠ ${alertMsg}</strong>`;
+        speakSonic(alertMsg, null, false);
+    } else {
+        document.getElementById("visualAlert").innerHTML = `SAFE — ${t.guidance.PATH_CLEAR.native()}`;
+    }
+
+    const minDist = Math.min(distances.front, distances.left, distances.right);
+    updateSonarBeepRate(minDist);
+
+    previousStatus.front = frontZone.label;
+    previousStatus.left = leftZone.label;
+    previousStatus.right = rightZone.label;
+}
+
+function updateStatusPill(elementId, zone) {
+    const el = document.getElementById(elementId);
+    el.className = `status ${zone.class}`;
+    el.textContent = zone.label;
+}
+
+function setScenario(name) {
+    initAudio();
+    const scenarios = {
+        clear: { front: 3.5, left: 3.5, right: 3.5 },
+        corridor: { front: 3.2, left: 0.9, right: 0.8 },
+        surrounded: { front: 0.7, left: 0.8, right: 0.7 },
+        roadside: { front: 3.0, left: 0.8, right: 3.5 },
+        frontBlockLeftClear: { front: 0.7, left: 3.2, right: 0.8 },
+        frontBlockRightClear: { front: 0.8, left: 0.7, right: 3.4 }
+    };
+
+    if (scenarios[name]) {
+        distances = {...scenarios[name]};
+        updateSliders();
+        updateDashboard();
+    }
+}
+
+function updateSliders() {
+    ["front", "left", "right"].forEach(direction => {
+        const slider = document.getElementById(direction + "Slider");
+        if (slider) slider.value = distances[direction];
+    });
+}
+
+function addLog(message) {
+    const history = document.getElementById("history");
+    const item = document.createElement("div");
+    item.className = "log-item";
+    const time = new Date().toLocaleTimeString();
+    item.innerHTML = `<span class="log-time">[${time}]</span> <span>${message}</span>`;
+    history.prepend(item);
+    if (history.children.length > 50) history.removeChild(history.lastChild);
+}
+
+function clearHistory() {
+    document.getElementById("history").innerHTML =
+        '<div class="log-item"><span class="log-time">[LOG]</span><span>Logs cleared.</span></div>';
+}
+
+// Global user interaction listener for audio
+document.addEventListener("click", () => {
+    initAudio();
+}, { once: true });
+
+// Init Map and Dashboard on Page Load
+window.addEventListener("DOMContentLoaded", () => {
+    initMap();
+    initSpeechRecognition();
+    updateSliders();
+    updateDashboard();
+});
+</script>
+
+</body>
+</html>
